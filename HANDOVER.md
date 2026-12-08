@@ -18,6 +18,9 @@ jar 已装入实例 mods。**进游戏交互尚未人工验证**（GUI 无法在
 - 已验证：`clean build` 成功；`runServer` 冒烟成功（Mixin 目标预加载无报错、11 槽位/2 实体）；
   `summon armor_stand`（player_like，含全部槽位）tick/存档/停服无异常，`/curios list` 正常输出；
   `runClient` 首次 assets 下载在受限网络下未完成，客户端 GUI 启动/交互未实测。
+- GitHub fork：https://github.com/trusts3596-create/Curios/tree/26.x-fabric
+- 上游分支请求 Issue：#671 https://github.com/TheIllusiveC4/Curios/issues/671
+- 远程：`origin`=trusts3596-create/Curios（fork），`upstream`=TheIllusiveC4/Curios
 
 ## 1. 构建（勿改）
 
