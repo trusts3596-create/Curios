@@ -1,0 +1,103 @@
+# Curios 26.3 Fabric 移植 — 交接文档
+
+> 需求书：`C:\Users\muzi\Desktop\curios-port.md`
+> 参考源码：`.reference/Curios`（26.x，17.0.2+26.3）、`.reference/Curios-fabric-legacy`（1.16.x-fabric）
+> 工程：`C:\Users\muzi\Desktop\curios-fabric`
+> 游戏实例：`D:\mc\.minecraft\versions\26.3-Fabric 0.20.1`
+
+## 0. 一句话状态
+
+`gradle build` 通过；`runServer` 冒烟通过（11 个槽位 / 2 个实体类型加载，无 Mixin 报错）；
+jar 已装入实例 mods。**进游戏交互尚未人工验证**（GUI 无法在本环境点击）。
+
+- 产物：`build/libs/curios-fabric-17.0.2+26.3-fabric.1.jar`
+- 分发副本：`dist/curios-fabric-17.0.2+26.3-fabric.1.jar`
+- SHA-256：`dac34f7b0ac70b2f185aa41e00a1fcdc7ec7836d8443ac7c65a40c528389f837`
+  （重新构建后需重新计算；以 `sha256sum dist/*.jar` 为准）
+- 已安装：`D:\mc\.minecraft\versions\26.3-Fabric 0.20.1\mods\curios-fabric-17.0.2+26.3-fabric.1.jar`
+- 已验证：`clean build` 成功；`runServer` 冒烟成功（Mixin 目标预加载无报错、11 槽位/2 实体）；
+  `summon armor_stand`（player_like，含全部槽位）tick/存档/停服无异常，`/curios list` 正常输出；
+  `runClient` 首次 assets 下载在受限网络下未完成，客户端 GUI 启动/交互未实测。
+
+## 1. 构建（勿改）
+
+```bat
+cd /d C:\Users\muzi\Desktop\curios-fabric
+C:\Users\muzi\Desktop\beta\.scratch\gradle-9.8.2\bin\gradle.bat -Dorg.gradle.java.home="C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot" --no-daemon --console=plain build
+```
+
+- JDK 25 不写死进仓库（便于上游 PR），构建时用 `-Dorg.gradle.java.home=<JDK25>` 指定；MC 26.3 / loader 0.20.1 / fabric-api 0.167.0+26.3 / Loom 1.19-SNAPSHOT。
+- 服务端冒烟：`gradle -Dorg.gradle.java.home="<JDK25>" runServer`（`run/eula.txt` 已建；runDir=`run`）。
+- 客户端：`gradle -Dorg.gradle.java.home="<JDK25>" runClient`（runDir=`runclient`；首次运行 Loom 会下载 assets，网络受限时可能很慢）。
+
+## 2. NeoForge → Fabric 映射（本工程实际做法）
+
+| 上游 NeoForge | 本移植 |
+|---|---|
+| EntityCapability INVENTORY | `CuriosCapability.INVENTORY` = Fabric `AttachmentType<CurioInventory>`（内存态） |
+| 实体 NBT 保存 | `MixinLivingEntitySave` 注入 `addAdditionalSaveData` / `readAdditionalSaveData`（`CuriosInventory` 子标签） |
+| ItemCapability ITEM | `CuriosApi.getCurio` 直接查注册表/`ICurioItem`，无需 capability 注册 |
+| `ResourceHandler<ItemResource>` | Fabric transfer `Storage<ItemVariant>`（`CuriosResourceHandler` / `CombinedCuriosResourceHandler`） |
+| NeoForge 事件总线 | 各事件类内 `public static final Event<Listener> EVENT`（Fabric EventFactory） |
+| `RegisterPayloadHandlersEvent` | `PayloadTypeRegistry.clientboundPlay/serverboundPlay` + `ServerPlayNetworking.registerGlobalReceiver` |
+| `IMenuTypeExtension.create` | `new MenuType<>(CuriosMenu::new, FeatureFlags.VANILLA_SET)`（fabric-menu-api-v1 classtweaker） |
+| `ModConfigSpec` | `config/curios-common.json`、`curios-server.json`、`curios-client.json`（`ConfigValue.get()` 保留调用形态） |
+| `EntityRenderersEvent.AddLayers` + `RegisterRenderStateModifiersEvent` | `LivingEntityRenderLayerRegistrationCallback` + `RenderStateDataKey` + `Mixin(LivingEntityRenderer#extractRenderState)` |
+| `LivingDropsEvent` | `ServerLivingEntityEvents.AFTER_DEATH`，手工生成 `ItemEntity`（**不用** `placeItemBackInInventory`） |
+| `EntityTickEvent.Post` | `MixinLivingEntityTick` 注入 `LivingEntity#tick` TAIL |
+| `PlayerInteractEvent.RightClickItem` | `UseItemCallback.EVENT` |
+| `OnDatapackSyncEvent` | `ServerLifecycleEvents.SERVER_STARTED` + `SYNC_DATA_PACK_CONTENTS` + `END_DATA_PACK_RELOAD` |
+| 数据包槽位重载 | `CuriosSlotResources` 实现 Fabric `IdentifiableResourceReloadListener` |
+
+## 3. 已实现 / 降级 / 未实现
+
+### 已实现
+- `data/curios/curios/slots/*.json`（11 个内置槽位）、`data/curios/curios/entities/player.json`（**新增**，因为 26.x 上游仓库没有实体分配数据；把标准槽位分配给 `#curios:player_like` = player + armor_stand）。
+- 槽位动态大小（SlotAttribute 修正）、渲染开关、激活状态、cosmetic 槽位。
+- UUID/实体级持久化、死亡掉落（DropRule/keepInventory）、跨维度与重生复制（COPY_FROM）。
+- 服务端-客户端同步（SyncData/SyncCurios/SyncStack/SyncModifiers/SyncRender/SyncActiveState/Break）。
+- `CuriosMenu` + `CuriosScreen`（G 键、背包左侧按钮、分页、cosmetic 切换、渲染开关）。
+- `/curios list|replace|set|add|remove|clear|drop|reset`。
+- 物品接入：`ICurioItem` / `ICurio` / `CuriosApi.registerCurio` / 数据组件 `curios:attribute_modifiers`。
+- 物理渲染管线：`ICurioRenderer` + `CuriosLayer`（第三人称，基于 render state 数据）。
+- 工具提示：槽位提示 + `getSlotsTooltip`。
+- 药水/细雪/猪灵中立 hook（PiglinAi/PowderSnowBlock/Freeze 免疫）。
+
+### 降级（明确差异）
+- **Fortune/Looting 附魔加成**：NeoForge 26.3 的 `EnchantedBlockLootEvent/EnchantedEntityLootEvent` 在 Fabric 无对应事件，未接入（`ICurio#getFortuneLevel/getLootingLevel` API 仍存在）。
+- **经验修补（Mending）作用于饰品**：无 XP pickup 事件，未接入。
+- **方块经验加成**：无 `BlockDropsEvent` 等价物，未接入。
+- **第一人称手部渲染**：NeoForge `RenderArmEvent` 无 Fabric 等价物，未渲染（第三人称正常）。
+- **末影人面具**：26.3 移除了 `ItemStack#isGazeDisguise`，`ICurio#isEnderMask` 默认 false。
+- **猪灵/细雪/冻结**：hook 已接，但 `ICurio` 默认实现返回 false（26.3 移除了 `ItemStack#makesPiglinsNeutral` 等）；第三方自定义 `ICurioItem` 覆盖后仍可生效。
+- **饰品属性 tooltip 自动汇总**：NeoForge `AddAttributeTooltipsEvent` 无等价物，未显示自动属性行。
+- **创造模式背包 Shift+点击“销毁物品”**：NeoForge 屏幕事件移植未做（`CPacketDestroy` 仍在）。
+- **JEI/REI 集成**：未编译依赖，未加载（不影响启动）。
+- **`@e[curios=...]` 选择器**：26.3 `EntitySelectorOptions.register` 为 private，未加 access widener，暂不可用。
+- **`equip_curio` 进度触发器**：上游 26.x 本身为占位实现，未注册。
+- **条件（`neoforge:conditions`）**：数据包里的条件字段会被读取但**不生效**（Fabric 无 NeoForge 条件系统）。
+
+## 4. 人工验证清单（进游戏逐项）
+
+1. 启动实例（26.3-Fabric 0.20.1），确认日志无 `Mixin apply failed`、无 `curios` 异常。
+2. 按 G 打开 Curios 界面；背包界面左侧应出现饰品格按钮，可来回切换。
+3. 用任意 `#curios:ring` 等标签物品（或第三方饰品）放入槽位；试放普通石头应失败。
+4. 关闭/重开、退出重进、跨维度、死亡（keepInventory 开/关各一次）：物品不丢不刷。
+5. Shift 左键在背包与饰品槽之间转移；分页按钮/滚轮切页（槽位 > 48 时）。
+6. 渲染：佩戴带 `ICurioRenderer` 的饰品（需第三方模组）在第三人称可见；渲染开关按钮生效。
+7. `/curios list`、`/curios add ring @s 2`、`/curios drop @s` 等指令。
+8. 第三方 Fabric 模组对接：`CuriosApi.getCuriosInventory(player).flatMap(h -> h.getStacksHandler("ring"))` 可编译可用。
+
+## 5. 已知风险 / 排查
+
+- 首次进入世界时若在 SERVER_STARTED 之前访问饰品（理论上不会），槽位数据可能为空；`CurioInventory.needsConfigReload` 会在数据就绪后重建。
+- 饰品槽位扩容/缩容：缩容溢出物品走 `player.drop(..., Prediction.SERVER_ONLY)`（**红线**：禁用 `placeItemBackInInventory`）。
+- 客户端 mixin 目标：`LivingEntityRenderer#extractRenderState`（泛型擦除签名）。
+- 若客户端启动崩溃在 `LivingEntityRendererExtractMixin`，先核对 26.3 映射是否变更。
+- 附件持久化标签键：`CuriosInventory`（实体 NBT）。
+
+## 6. 下一步（若继续）
+
+1. 进游戏跑第 4 节清单，优先验证登录/重进/死亡的数据与同步。
+2. 若槽位界面黑框/图标缺失，检查 `assets/minecraft/atlases/gui.json` 与 `textures/slot/*.png`。
+3. 需要补齐 Fortune/Looting/Mending 时，可加 `LootTableEvents`/`ExperienceOrb` mixin（范围外）。
