@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "package": "top.theillusivec4.curios.mixin.core",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "AbstractContainerMenuAccessor",
+    "AccessorEntity",
+    "MixinInventory",
+    "MixinLivingEntity",
+    "MixinLivingEntitySave",
+    "MixinLivingEntityTick",
+    "MixinPiglinAi",
+    "MixinPowderSnowBlock"
+  ],
+  "minVersion": "0.8"
+}

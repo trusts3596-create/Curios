@@ -1,0 +1,40 @@
+{
+	"schemaVersion": 1,
+	"id": "curios",
+	"version": "${version}",
+	"name": "Curios API",
+	"description": "A flexible and expandable accessory/equipment API for users and developers. Fabric port of Curios 17.0.2+26.3.",
+	"authors": [
+		"C4 / TheIllusiveC4",
+		"Fabric port: muzidawang"
+	],
+	"contact": {
+		"homepage": "https://github.com/TheIllusiveC4/Curios",
+		"issues": "https://github.com/TheIllusiveC4/Curios/issues",
+		"sources": "https://github.com/TheIllusiveC4/Curios"
+	},
+	"license": "LGPL-3.0-or-later",
+	"icon": "curios_icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"top.theillusivec4.curios.CuriosFabric"
+		],
+		"client": [
+			"top.theillusivec4.curios.client.CuriosClient"
+		]
+	},
+	"mixins": [
+		"curios.mixins.json",
+		{
+			"config": "curios.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
