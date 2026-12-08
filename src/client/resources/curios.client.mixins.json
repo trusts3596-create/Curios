@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "package": "top.theillusivec4.curios.client.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "LivingEntityRendererExtractMixin"
+  ],
+  "minVersion": "0.8"
+}
