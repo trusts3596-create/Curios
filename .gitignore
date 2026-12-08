@@ -1,0 +1,11 @@
+.gradle/
+build/
+run/
+.scratch/
+.reference/
+*.iml
+.idea/
+dist/
+runclient/
+hs_err_pid*
+*.class
