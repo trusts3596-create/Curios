@@ -23,6 +23,8 @@ package top.theillusivec4.curios.client;
 import java.util.List;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityRenderLayerRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -32,6 +34,7 @@ import top.theillusivec4.curios.api.CuriosResources;
 import top.theillusivec4.curios.api.SlotResult;
 import top.theillusivec4.curios.client.screen.CuriosScreen;
 import top.theillusivec4.curios.client.screen.CuriosScreenEvents;
+import top.theillusivec4.curios.common.network.client.CPacketRequestSync;
 import top.theillusivec4.curios.common.network.client.CuriosClientPayloadHandler;
 import top.theillusivec4.curios.config.CuriosClientConfig;
 import top.theillusivec4.curios.impl.CuriosClientExtensions;
@@ -54,6 +57,9 @@ public class CuriosClient implements ClientModInitializer {
     CuriosClientConfig.load();
     KeyMappingHelper.registerKeyMapping(CuriosKeyMappings.OPEN_CURIOS_INVENTORY);
     CuriosClientPayloadHandler.register();
+    ClientPlayConnectionEvents.JOIN.register((handler, sender, client) ->
+                                                 ClientPlayNetworking.send(
+                                                     new CPacketRequestSync()));
     CuriosClientEvents.register();
     CuriosScreenEvents.register();
     MenuScreens.register(CuriosRegistry.CURIO_MENU, CuriosScreen::new);

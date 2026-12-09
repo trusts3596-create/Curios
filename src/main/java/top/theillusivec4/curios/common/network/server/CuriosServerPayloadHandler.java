@@ -35,11 +35,13 @@ import top.theillusivec4.curios.api.type.capability.ICurioItem;
 import top.theillusivec4.curios.api.type.inventory.IDynamicStackHandler;
 import top.theillusivec4.curios.common.inventory.container.CuriosMenu;
 import top.theillusivec4.curios.common.inventory.container.CuriosMenuProvider;
+import top.theillusivec4.curios.common.CuriosCommonEvents;
 import top.theillusivec4.curios.common.network.CuriosNetworking;
 import top.theillusivec4.curios.common.network.client.CPacketDestroy;
 import top.theillusivec4.curios.common.network.client.CPacketOpenCurios;
 import top.theillusivec4.curios.common.network.client.CPacketOpenVanilla;
 import top.theillusivec4.curios.common.network.client.CPacketPage;
+import top.theillusivec4.curios.common.network.client.CPacketRequestSync;
 import top.theillusivec4.curios.common.network.client.CPacketToggleCosmetics;
 import top.theillusivec4.curios.common.network.client.CPacketToggleRender;
 import top.theillusivec4.curios.common.network.server.sync.SPacketSyncRender;
@@ -74,6 +76,10 @@ public class CuriosServerPayloadHandler {
                                                 (payload, ctx) -> ctx.server().execute(
                                                     () -> handlerToggleCosmetics(payload,
                                                                                ctx.player())));
+    ServerPlayNetworking.registerGlobalReceiver(CPacketRequestSync.TYPE,
+                                                (payload, ctx) -> ctx.server().execute(
+                                                    () -> CuriosCommonEvents.syncPlayerData(
+                                                        ctx.player())));
   }
 
   public void handlerToggleRender(final CPacketToggleRender data, final Player player) {
@@ -140,6 +146,8 @@ public class CuriosServerPayloadHandler {
       ItemStack stack =
           player.isCreative() ? data.carried() : player.containerMenu.getCarried();
       player.containerMenu.setCarried(ItemStack.EMPTY);
+      // Send slot data and the player's inventory before the client builds the menu.
+      CuriosCommonEvents.syncPlayerData(serverPlayer);
       player.openMenu(new CuriosMenuProvider());
 
       if (!stack.isEmpty()) {

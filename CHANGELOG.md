@@ -1,5 +1,18 @@
 # Changelog
 
+## 17.0.2+26.3-fabric.2
+
+- Fix slot serialization: empty slots are now written with `ItemStack.OPTIONAL_CODEC`
+  instead of `ItemStack.CODEC`, which rejected `0 minecraft:air` and compacted the
+  `Items` list (causing items to shift slots or appear missing after sync/reload).
+- Add a client-driven sync request (`curios:request_sync`) and a delayed initial
+  sync after join so the client reliably receives slot data before building the GUI.
+- Sync slot data/inventory immediately before opening the Curios menu.
+- Copy the full curio inventory (sizes, modifiers, stacks) on respawn/dimension
+  change instead of only stacks.
+- Drop the crafting-grid contents on menu close instead of vanilla
+  `clearContainer` / `placeItemBackInInventory` (StackPlus safety).
+
 ## 17.0.2+26.3-fabric.1
 
 - Fabric port based on Curios 17.0.2+26.3 (NeoForge 26.3.0.97).

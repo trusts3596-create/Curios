@@ -324,7 +324,16 @@ public class CuriosMenu extends AbstractCraftingMenu implements ICuriosMenu {
     this.resultSlots.clearContent();
 
     if (!playerIn.level().isClientSide()) {
-      this.clearContainer(playerIn, this.craftSlots);
+      // Do not call clearContainer here: vanilla routes through
+      // Inventory#placeItemBackInInventory, which can peg the server with
+      // oversized (StackPlus) stacks. Drop the grid contents instead.
+      for (int i = 0; i < this.craftSlots.getWidth() * this.craftSlots.getHeight(); i++) {
+        ItemStack stack = this.craftSlots.removeItemNoUpdate(i);
+
+        if (!stack.isEmpty()) {
+          playerIn.drop(stack, false, Prediction.SERVER_ONLY);
+        }
+      }
     }
   }
 

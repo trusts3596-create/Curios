@@ -39,6 +39,7 @@ import top.theillusivec4.curios.api.CuriosCapability;
 import top.theillusivec4.curios.api.SlotContext;
 import top.theillusivec4.curios.api.event.SlotModifiersUpdatedEvent;
 import top.theillusivec4.curios.api.type.ICuriosMenu;
+import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
 import top.theillusivec4.curios.api.type.capability.ICurio;
 import top.theillusivec4.curios.api.type.inventory.ICurioStacksHandler;
 import top.theillusivec4.curios.client.screen.CuriosScreen;
@@ -56,6 +57,8 @@ import top.theillusivec4.curios.common.network.server.sync.SPacketSyncData;
 import top.theillusivec4.curios.common.network.server.sync.SPacketSyncModifiers;
 import top.theillusivec4.curios.common.network.server.sync.SPacketSyncRender;
 import top.theillusivec4.curios.common.network.server.sync.SPacketSyncStack;
+import top.theillusivec4.curios.CuriosConstants;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
 public class CuriosClientPackets {
 
@@ -174,38 +177,69 @@ public class CuriosClientPackets {
     }
   }
 
+  private static long lastSyncRequestTick = -100;
+
   public static void handle(final SPacketSyncData data) {
     CuriosSlotResources.CLIENT.setSlots(data.slotResources().getSlots());
     CuriosSlotResources.CLIENT.setAllEntitySlots(data.slotResources().getAllEntitySlots());
+    CuriosConstants.LOG.info("Received curio slot data: {} slot types, {} entity types",
+                             data.slotResources().getSlots().size(),
+                             data.slotResources().getAllEntitySlots().size());
+  }
+
+  private static void requestSyncIfNeeded(int entityId) {
+    Minecraft mc = Minecraft.getInstance();
+
+    if (mc.player == null || mc.level == null || mc.player.getId() != entityId) {
+      return;
+    }
+    long now = mc.level.getGameTime();
+
+    if (now - lastSyncRequestTick < 40) {
+      return;
+    }
+    lastSyncRequestTick = now;
+    ClientPlayNetworking.send(new CPacketRequestSync());
+    CuriosConstants.LOG.warn("Curio sync could not be applied (id {}); requested a resync",
+                             entityId);
   }
 
   public static void handle(final SPacketSyncCurios data) {
     ClientLevel world = Minecraft.getInstance().level;
 
-    if (world != null) {
-      Entity entity = world.getEntity(data.entityId);
+    if (world == null) {
+      return;
+    }
+    Entity entity = world.getEntity(data.entityId);
 
-      if (entity instanceof LivingEntity livingEntity) {
-        CuriosApi.getCuriosInventory(livingEntity)
-            .ifPresent(handler -> {
-              Map<String, ICurioStacksHandler> stacks = new LinkedHashMap<>();
-              CurioInventory inventory = ((AttachmentTarget) livingEntity)
-                  .getAttachedOrCreate(CuriosCapability.INVENTORY,
-                                       () -> new CurioInventory(livingEntity));
+    if (!(entity instanceof LivingEntity livingEntity)) {
+      requestSyncIfNeeded(data.entityId);
+      return;
+    }
+    ICuriosItemHandler handler = CuriosApi.getCuriosInventoryOrNull(livingEntity);
 
-              for (Map.Entry<String, CompoundTag> entry : data.map.entrySet()) {
-                ICurioStacksHandler stacksHandler =
-                    new CurioStacksHandler(inventory, entry.getKey());
-                stacksHandler.applySyncTag(entry.getValue());
-                stacks.put(entry.getKey(), stacksHandler);
-              }
-              handler.setCurios(stacks);
+    if (handler == null) {
+      requestSyncIfNeeded(data.entityId);
+      return;
+    }
+    Map<String, ICurioStacksHandler> stacks = new LinkedHashMap<>();
+    CurioInventory inventory = ((AttachmentTarget) livingEntity)
+        .getAttachedOrCreate(CuriosCapability.INVENTORY,
+                             () -> new CurioInventory(livingEntity));
 
-              if (entity instanceof LocalPlayer localPlayer
-                  && localPlayer.containerMenu instanceof ICuriosMenu curiosContainer) {
-                curiosContainer.resetSlots();
-              }
-            });
+    for (Map.Entry<String, CompoundTag> entry : data.map.entrySet()) {
+      ICurioStacksHandler stacksHandler =
+          new CurioStacksHandler(inventory, entry.getKey());
+      stacksHandler.applySyncTag(entry.getValue());
+      stacks.put(entry.getKey(), stacksHandler);
+    }
+    handler.setCurios(stacks);
+
+    if (entity instanceof LocalPlayer localPlayer) {
+      CuriosConstants.LOG.info("Synced own curios: {} slot types", stacks.size());
+
+      if (localPlayer.containerMenu instanceof ICuriosMenu curiosContainer) {
+        curiosContainer.resetSlots();
       }
     }
   }

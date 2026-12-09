@@ -12,6 +12,7 @@ import top.theillusivec4.curios.common.network.client.CPacketDestroy;
 import top.theillusivec4.curios.common.network.client.CPacketOpenCurios;
 import top.theillusivec4.curios.common.network.client.CPacketOpenVanilla;
 import top.theillusivec4.curios.common.network.client.CPacketPage;
+import top.theillusivec4.curios.common.network.client.CPacketRequestSync;
 import top.theillusivec4.curios.common.network.client.CPacketToggleCosmetics;
 import top.theillusivec4.curios.common.network.client.CPacketToggleRender;
 import top.theillusivec4.curios.common.network.server.CuriosServerPayloadHandler;
@@ -39,6 +40,8 @@ public final class CuriosNetworking {
                                                   CPacketToggleRender.STREAM_CODEC);
     PayloadTypeRegistry.serverboundPlay().register(CPacketToggleCosmetics.TYPE,
                                                   CPacketToggleCosmetics.STREAM_CODEC);
+    PayloadTypeRegistry.serverboundPlay().register(CPacketRequestSync.TYPE,
+                                                  CPacketRequestSync.STREAM_CODEC);
 
     PayloadTypeRegistry.clientboundPlay().register(SPacketSyncStack.TYPE,
                                                   SPacketSyncStack.STREAM_CODEC);

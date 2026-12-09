@@ -26,21 +26,24 @@ import com.mojang.datafixers.util.Pair;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentTarget;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Prediction;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
@@ -57,9 +60,12 @@ import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.storage.TagValueInput;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.level.storage.loot.LootContext;
 import top.theillusivec4.curios.CuriosConstants;
 import top.theillusivec4.curios.api.CuriosApi;
+import top.theillusivec4.curios.api.CuriosCapability;
 import top.theillusivec4.curios.api.SlotAttribute;
 import top.theillusivec4.curios.api.SlotContext;
 import top.theillusivec4.curios.api.common.DropRule;
@@ -73,6 +79,7 @@ import top.theillusivec4.curios.api.type.capability.ICurioItem;
 import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
 import top.theillusivec4.curios.api.type.inventory.ICurioStacksHandler;
 import top.theillusivec4.curios.api.type.inventory.IDynamicStackHandler;
+import top.theillusivec4.curios.common.capability.CurioInventory;
 import top.theillusivec4.curios.common.data.CuriosSlotResources;
 import top.theillusivec4.curios.common.inventory.container.CuriosMenu;
 import top.theillusivec4.curios.common.network.CuriosNetworking;
@@ -84,6 +91,8 @@ import top.theillusivec4.curios.common.network.server.sync.SPacketSyncStack.Hand
 import top.theillusivec4.curios.config.CuriosConfig;
 
 public class CuriosCommonEvents {
+
+  private static final Set<java.util.UUID> PENDING_INITIAL_SYNC = new HashSet<>();
 
   public static void register() {
     ServerLifecycleEvents.SERVER_STARTED.register(CuriosCommonEvents::onServerStarted);
@@ -99,6 +108,27 @@ public class CuriosCommonEvents {
             }
           }
         });
+    ServerTickEvents.END_SERVER_TICK.register(server -> {
+      if (PENDING_INITIAL_SYNC.isEmpty()) {
+        return;
+      }
+      java.util.Iterator<java.util.UUID> it = PENDING_INITIAL_SYNC.iterator();
+
+      while (it.hasNext()) {
+        ServerPlayer player = server.getPlayerList().getPlayer(it.next());
+
+        if (player == null) {
+          it.remove();
+        } else if (player.tickCount >= 1) {
+          syncPlayerData(player);
+
+          if (player.containerMenu instanceof ICuriosMenu curiosMenu) {
+            curiosMenu.resetSlots();
+          }
+          it.remove();
+        }
+      }
+    });
     ServerLivingEntityEventsHolder.registerDrops();
     UseItemCallback.EVENT.register((player, level, hand) ->
                                        CuriosCommonEvents.curioRightClick(player, hand));
@@ -120,6 +150,8 @@ public class CuriosCommonEvents {
       inventory.loadDatapacks();
       CuriosNetworking.sendToPlayer(player,
                                     new SPacketSyncCurios(player.getId(), inventory.getCurios()));
+      CuriosConstants.LOG.debug("Synced {} curio slot types to {}",
+                                inventory.getCurios().size(), player.getName().getString());
 
       if (player.containerMenu instanceof ICuriosMenu curiosContainer) {
         curiosContainer.resetSlots();
@@ -522,33 +554,45 @@ public class CuriosCommonEvents {
             livingDrops(entity, source, true);
           });
       net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.COPY_FROM.register(
-          (oldPlayer, newPlayer, alive) -> {
-            ICuriosItemHandler oldInventory = CuriosApi.getCuriosInventoryOrNull(oldPlayer);
-
-            if (oldInventory != null) {
-              ListTagHolder.copy(oldInventory, newPlayer);
-            }
-          });
-      net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.JOIN.register(
-          CuriosCommonEvents::syncPlayerData);
+          CuriosCommonEvents::copyCurioInventory);
+      net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.JOIN.register(player -> {
+        PENDING_INITIAL_SYNC.add(player.getUUID());
+        syncPlayerData(player);
+      });
+      net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.AFTER_RESPAWN.register(
+          (oldPlayer, newPlayer, alive) -> PENDING_INITIAL_SYNC.add(newPlayer.getUUID()));
     }
   }
 
-  private static final class ListTagHolder {
+  private static void copyCurioInventory(ServerPlayer oldPlayer, ServerPlayer newPlayer,
+                                         boolean alive) {
+    CurioInventory oldInventory =
+        ((AttachmentTarget) oldPlayer).getAttached(CuriosCapability.INVENTORY);
 
-    private static void copy(ICuriosItemHandler oldInventory,
-                             net.minecraft.server.level.ServerPlayer newPlayer) {
-      ListTag data = oldInventory.saveInventory(false);
-      ICuriosItemHandler newInventory = CuriosApi.getCuriosInventoryOrNull(newPlayer);
-
-      if (newInventory != null) {
-        newInventory.loadDatapacks();
-        newInventory.loadInventory(data);
-        CuriosNetworking.sendToPlayer(newPlayer,
-                                      new SPacketSyncCurios(newPlayer.getId(),
-                                          newInventory.getCurios()));
-      }
+    if (oldInventory == null) {
+      return;
     }
+    CompoundTag tag;
+
+    try (ProblemReporter.ScopedCollector reporter =
+             new ProblemReporter.ScopedCollector(oldPlayer.problemPath(), CuriosConstants.LOG)) {
+      TagValueOutput output =
+          TagValueOutput.createWithContext(reporter, oldPlayer.registryAccess());
+      oldInventory.serialize(output);
+      tag = output.buildResult();
+    }
+    CurioInventory newInventory = ((AttachmentTarget) newPlayer).getAttachedOrCreate(
+        CuriosCapability.INVENTORY, () -> new CurioInventory(newPlayer));
+
+    try (ProblemReporter.ScopedCollector reporter =
+             new ProblemReporter.ScopedCollector(newPlayer.problemPath(), CuriosConstants.LOG)) {
+      newInventory.deserialize(TagValueInput.create(reporter, newPlayer.registryAccess(), tag));
+    }
+    PENDING_INITIAL_SYNC.add(newPlayer.getUUID());
+    CuriosConstants.LOG.debug("Copied {} curio slot types from {} to {} (alive={})",
+                              newInventory.asMap().size(),
+                              oldPlayer.getName().getString(),
+                              newPlayer.getName().getString(), alive);
   }
 
   private static final org.slf4j.Logger LOG = CuriosConstants.LOG;

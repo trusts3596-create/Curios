@@ -10,14 +10,15 @@
 `gradle build` 通过；`runServer` 冒烟通过（11 个槽位 / 2 个实体类型加载，无 Mixin 报错）；
 jar 已装入实例 mods。**进游戏交互尚未人工验证**（GUI 无法在本环境点击）。
 
-- 产物：`build/libs/curios-fabric-17.0.2+26.3-fabric.1.jar`
-- 分发副本：`dist/curios-fabric-17.0.2+26.3-fabric.1.jar`
-- SHA-256：`dac34f7b0ac70b2f185aa41e00a1fcdc7ec7836d8443ac7c65a40c528389f837`
+- 产物：`build/libs/curios-fabric-17.0.2+26.3-fabric.2.jar`
+- 分发副本：`dist/curios-fabric-17.0.2+26.3-fabric.2.jar`
+- SHA-256：`c7683b08ad626d81b58fde5955006c5fa971b8ad9f80a871a453c5a87b06ae51`
   （重新构建后需重新计算；以 `sha256sum dist/*.jar` 为准）
-- 已安装：`D:\mc\.minecraft\versions\26.3-Fabric 0.20.1\mods\curios-fabric-17.0.2+26.3-fabric.1.jar`
+- 已安装：`D:\mc\.minecraft\versions\26.3-Fabric 0.20.1\mods\curios-fabric-17.0.2+26.3-fabric.2.jar`
 - 已验证：`clean build` 成功；`runServer` 冒烟成功（Mixin 目标预加载无报错、11 槽位/2 实体）；
   `summon armor_stand`（player_like，含全部槽位）tick/存档/停服无异常，`/curios list` 正常输出；
   `runClient` 首次 assets 下载在受限网络下未完成，客户端 GUI 启动/交互未实测。
+- 版本：`17.0.2+26.3-fabric.2`（修复空槽序列化/首同步/重生复制/关菜单归还）
 - GitHub fork：https://github.com/trusts3596-create/Curios/tree/26.x-fabric
 - 上游分支请求 Issue：#671 https://github.com/TheIllusiveC4/Curios/issues/671
 - 远程：`origin`=trusts3596-create/Curios（fork），`upstream`=TheIllusiveC4/Curios
@@ -91,15 +92,32 @@ C:\Users\muzi\Desktop\beta\.scratch\gradle-9.8.2\bin\gradle.bat -Dorg.gradle.jav
 7. `/curios list`、`/curios add ring @s 2`、`/curios drop @s` 等指令。
 8. 第三方 Fabric 模组对接：`CuriosApi.getCuriosInventory(player).flatMap(h -> h.getStacksHandler("ring"))` 可编译可用。
 
-## 5. 已知风险 / 排查
+## 5. 本版修复（2026-12-09）
+
+- **空槽序列化**：`CuriosStacksResourceHandler` 改用 `ItemStack.OPTIONAL_CODEC`，空槽写为 `{}`；
+  旧版用 `ItemStack.CODEC` 导致 `0 minecraft:air` 写入失败、`Items` 列表被压缩，物品在同步/重载后错位或看似消失。
+  已用 armor stand + ring[1] 实测：重启后仍在索引 1，原始 NBT 为 `[{}, {id:"minecraft:diamond"}, {}]`。
+- **首同步时序**：新增 `curios:request_sync` C2S（客户端 join 时请求）与 join 后延迟同步；
+  打开 Curios 菜单前服务端先发 `SyncData`+`SyncCurios`，避免客户端以 0 槽位构建菜单导致 UI 丢失/错位。
+- **重生/跨维度复制**：`COPY_FROM` 改为复制完整 `CurioInventory`（含 Size/PermanentModifiers/Stacks），
+  不再只复制物品列表，避免扩容槽位在重生后被截断。
+- **关菜单归还**：`CuriosMenu.removed` 不再调用 `clearContainer`/`placeItemBackInInventory`，改为 `player.drop(..., SERVER_ONLY)`。
+- 客户端新增日志：`Received curio slot data ...`、`Synced own curios ...`、失败时 `requested a resync`。
+
+**旧存档注意**：修复前保存的 `Items` 列表已被压缩，首次加载只能按 0 开始对齐，物品可能出现在靠前的槽位，需要手动调整；
+物品不会因该问题被删除（不合法槽位物品仍会按上游逻辑落到地上）。
+
+## 6. 已知风险 / 排查
 
 - 首次进入世界时若在 SERVER_STARTED 之前访问饰品（理论上不会），槽位数据可能为空；`CurioInventory.needsConfigReload` 会在数据就绪后重建。
 - 饰品槽位扩容/缩容：缩容溢出物品走 `player.drop(..., Prediction.SERVER_ONLY)`（**红线**：禁用 `placeItemBackInInventory`）。
 - 客户端 mixin 目标：`LivingEntityRenderer#extractRenderState`（泛型擦除签名）。
 - 若客户端启动崩溃在 `LivingEntityRendererExtractMixin`，先核对 26.3 映射是否变更。
+- 若界面仍无槽位：查客户端日志是否有 `Received curio slot data` 与 `Synced own curios`；
+  若有 `requested a resync` 且仍失败，把最新 `logs/latest.log` 发回。
 - 附件持久化标签键：`CuriosInventory`（实体 NBT）。
 
-## 6. 下一步（若继续）
+## 7. 下一步（若继续）
 
 1. 进游戏跑第 4 节清单，优先验证登录/重进/死亡的数据与同步。
 2. 若槽位界面黑框/图标缺失，检查 `assets/minecraft/atlases/gui.json` 与 `textures/slot/*.png`。

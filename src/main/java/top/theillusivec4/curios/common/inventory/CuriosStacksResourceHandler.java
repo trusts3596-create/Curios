@@ -189,7 +189,8 @@ public class CuriosStacksResourceHandler implements IDynamicStackHandler {
 
   @Override
   public void serialize(ValueOutput output) {
-    ValueOutput.TypedOutputList<ItemStack> list = output.list("Items", ItemStack.CODEC);
+    ValueOutput.TypedOutputList<ItemStack> list =
+        output.list("Items", ItemStack.OPTIONAL_CODEC);
 
     for (ItemStack stack : this.stacks) {
       list.add(stack);
@@ -202,13 +203,20 @@ public class CuriosStacksResourceHandler implements IDynamicStackHandler {
   public void deserialize(ValueInput input) {
     int i = 0;
 
-    for (ItemStack stack : input.listOrEmpty("Items", ItemStack.CODEC)) {
+    for (ItemStack stack : input.listOrEmpty("Items", ItemStack.OPTIONAL_CODEC)) {
 
       if (i >= this.getSlots()) {
         break;
       }
       this.stacks.set(i, stack);
       i++;
+    }
+
+    if (i > 0 && i < this.getSlots()) {
+      top.theillusivec4.curios.CuriosConstants.LOG.warn(
+          "Curio slot data for '{}' contained {} entries for {} slots (legacy compacted save); "
+              + "items are aligned from index 0 and may need manual rearrangement.",
+          this.slotType.getId(), i, this.getSlots());
     }
     int j = 0;
 
