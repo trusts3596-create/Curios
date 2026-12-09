@@ -10,15 +10,15 @@
 `gradle build` 通过；`runServer` 冒烟通过（11 个槽位 / 2 个实体类型加载，无 Mixin 报错）；
 jar 已装入实例 mods。**进游戏交互尚未人工验证**（GUI 无法在本环境点击）。
 
-- 产物：`build/libs/curios-fabric-17.0.2+26.3-fabric.2.jar`
-- 分发副本：`dist/curios-fabric-17.0.2+26.3-fabric.2.jar`
-- SHA-256：`7753d073d893216e34db358ff08990f856115d94a43f0a3499e12954170d653c`
+- 产物：`build/libs/curios-fabric-17.0.2+26.3-fabric.3.jar`
+- 分发副本：`dist/curios-fabric-17.0.2+26.3-fabric.3.jar`
+- SHA-256：`73da1fd670092cfa4bc0d8d996ffcdea471935efe6c79c7bfcec6f3b301fce84`
   （重新构建后需重新计算；以 `sha256sum dist/*.jar` 为准）
-- 已安装：`D:\mc\.minecraft\versions\26.3-Fabric 0.20.1\mods\curios-fabric-17.0.2+26.3-fabric.2.jar`
+- 已安装：`D:\mc\.minecraft\versions\26.3-Fabric 0.20.1\mods\curios-fabric-17.0.2+26.3-fabric.3.jar`
 - 已验证：`clean build` 成功；`runServer` 冒烟成功（Mixin 目标预加载无报错、11 槽位/2 实体）；
   `summon armor_stand`（player_like，含全部槽位）tick/存档/停服无异常，`/curios list` 正常输出；
   `runClient` 首次 assets 下载在受限网络下未完成，客户端 GUI 启动/交互未实测。
-- 版本：`17.0.2+26.3-fabric.2`（修复空槽序列化/首同步/重生复制/关菜单归还）
+- 版本：`17.0.2+26.3-fabric.3`（修复点击槽位/开菜单即丢饰品：同步热路径不再 loadDatapacks）
 - GitHub fork：https://github.com/trusts3596-create/Curios/tree/26.x-fabric
 - 上游分支请求 Issue：#671 https://github.com/TheIllusiveC4/Curios/issues/671
 - 远程：`origin`=trusts3596-create/Curios（fork），`upstream`=TheIllusiveC4/Curios
@@ -93,6 +93,20 @@ C:\Users\muzi\Desktop\beta\.scratch\gradle-9.8.2\bin\gradle.bat -Dorg.gradle.jav
 8. 第三方 Fabric 模组对接：`CuriosApi.getCuriosInventory(player).flatMap(h -> h.getStacksHandler("ring"))` 可编译可用。
 
 ## 5. 本版修复（2026-12-09）
+
+### fabric.3 — 点击槽位/开菜单即把饰品丢到地上
+
+- **根因**：`CuriosCommonEvents.syncPlayerData` 每次都调用 `inventory.loadDatapacks()`
+  （= `CurioInventory.loadInventoryConfiguration`）。该方法重建槽位时会把校验不通过/放不进新槽位的
+  物品加入 `invalidStacks`，下一 tick `handleInvalidStacks()` 直接 `player.drop(...)` 丢到地上。
+  而 `syncPlayerData` 在 **登录、开 Curios 菜单、客户端 `request_sync` 重同步、pending 延迟同步** 都会触发，
+  于是每次点击/开菜单都反复重建并丢饰品。实例日志可见 `Synced own curios` 每数秒重复出现。
+- **修复**：把 `loadDatapacks()` 从 `syncPlayerData` 移除；仅在 datapack 真正重载时执行
+  （`SYNC_DATA_PACK_CONTENTS` 且 `joined == false`）。普通同步只发 `SyncData`/`SyncCurios` 包。
+  对齐上游：上游只在 `OnDatapackSyncEvent` 调 `loadDatapacks`，登录/开菜单不调。
+- 登录时的配置重建仍由 `CuriosCapability.getInventory` 的 `needsConfigReload` 一次性完成，不受影响。
+
+### fabric.2 — 空槽序列化 / 首同步 / 重生复制 / 关菜单归还
 
 - **空槽序列化**：`CuriosStacksResourceHandler` 改用 `ItemStack.OPTIONAL_CODEC`，空槽写为 `{}`；
   旧版用 `ItemStack.CODEC` 导致 `0 minecraft:air` 写入失败、`Items` 列表被压缩，物品在同步/重载后错位或看似消失。

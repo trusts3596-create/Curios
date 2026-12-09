@@ -1,5 +1,14 @@
 # Changelog
 
+## 17.0.2+26.3-fabric.3
+
+- Fix curios being thrown into the world when clicking a slot / opening the menu:
+  `syncPlayerData` no longer calls `loadDatapacks()` (`loadInventoryConfiguration`).
+  That rebuild drops any stack failing validation into the world, and it was running
+  on every join, menu open and client resync. Configuration is now rebuilt only when
+  datapacks actually reload (`SYNC_DATA_PACK_CONTENTS` with `joined == false`), matching
+  upstream. Ordinary syncs just send slot/inventory packets.
+
 ## 17.0.2+26.3-fabric.2
 
 - Fix slot serialization: empty slots are now written with `ItemStack.OPTIONAL_CODEC`

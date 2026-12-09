@@ -96,8 +96,19 @@ public class CuriosCommonEvents {
 
   public static void register() {
     ServerLifecycleEvents.SERVER_STARTED.register(CuriosCommonEvents::onServerStarted);
-    ServerLifecycleEvents.SYNC_DATA_PACK_CONTENTS.register(
-        (player, joined) -> CuriosCommonEvents.syncPlayerData(player));
+    ServerLifecycleEvents.SYNC_DATA_PACK_CONTENTS.register((player, joined) -> {
+      // Only rebuild slot configuration when datapacks actually (re)load, never on
+      // ordinary joins/menu opens/resyncs: loadInventoryConfiguration drops stacks
+      // that fail validation into the world, so running it on every sync ejects curios.
+      if (!joined) {
+        ICuriosItemHandler inventory = CuriosApi.getCuriosInventoryOrNull(player);
+
+        if (inventory != null) {
+          inventory.loadDatapacks();
+        }
+      }
+      CuriosCommonEvents.syncPlayerData(player);
+    });
     ServerLifecycleEvents.END_DATA_PACK_RELOAD.register(
         (server, resourceManager, success) -> {
           if (success) {
@@ -147,7 +158,6 @@ public class CuriosCommonEvents {
     ICuriosItemHandler inventory = CuriosApi.getCuriosInventoryOrNull(player);
 
     if (inventory != null) {
-      inventory.loadDatapacks();
       CuriosNetworking.sendToPlayer(player,
                                     new SPacketSyncCurios(player.getId(), inventory.getCurios()));
       CuriosConstants.LOG.debug("Synced {} curio slot types to {}",
