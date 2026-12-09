@@ -10,15 +10,15 @@
 `gradle build` 通过；`runServer` 冒烟通过（11 个槽位 / 2 个实体类型加载，无 Mixin 报错）；
 jar 已装入实例 mods。**进游戏交互尚未人工验证**（GUI 无法在本环境点击）。
 
-- 产物：`build/libs/curios-fabric-17.0.2+26.3-fabric.3.jar`
-- 分发副本：`dist/curios-fabric-17.0.2+26.3-fabric.3.jar`
-- SHA-256：`73da1fd670092cfa4bc0d8d996ffcdea471935efe6c79c7bfcec6f3b301fce84`
+- 产物：`build/libs/curios-fabric-17.0.2+26.3-fabric.4.jar`
+- 分发副本：`dist/curios-fabric-17.0.2+26.3-fabric.4.jar`
+- SHA-256：`0272adc8fff9e62a97b2694a88809e9fda040ba7241f0d60bcce6963809808ec`
   （重新构建后需重新计算；以 `sha256sum dist/*.jar` 为准）
-- 已安装：`D:\mc\.minecraft\versions\26.3-Fabric 0.20.1\mods\curios-fabric-17.0.2+26.3-fabric.3.jar`
+- 已安装：`D:\mc\.minecraft\versions\26.3-Fabric 0.20.1\mods\curios-fabric-17.0.2+26.3-fabric.4.jar`
 - 已验证：`clean build` 成功；`runServer` 冒烟成功（Mixin 目标预加载无报错、11 槽位/2 实体）；
   `summon armor_stand`（player_like，含全部槽位）tick/存档/停服无异常，`/curios list` 正常输出；
   `runClient` 首次 assets 下载在受限网络下未完成，客户端 GUI 启动/交互未实测。
-- 版本：`17.0.2+26.3-fabric.3`（修复点击槽位/开菜单即丢饰品：同步热路径不再 loadDatapacks）
+- 版本：`17.0.2+26.3-fabric.4`（修复维度切换后 UI/槽位消失：附件转移导致 owner 失配）
 - GitHub fork：https://github.com/trusts3596-create/Curios/tree/26.x-fabric
 - 上游分支请求 Issue：#671 https://github.com/TheIllusiveC4/Curios/issues/671
 - 远程：`origin`=trusts3596-create/Curios（fork），`upstream`=TheIllusiveC4/Curios
@@ -93,6 +93,23 @@ C:\Users\muzi\Desktop\beta\.scratch\gradle-9.8.2\bin\gradle.bat -Dorg.gradle.jav
 8. 第三方 Fabric 模组对接：`CuriosApi.getCuriosInventory(player).flatMap(h -> h.getStacksHandler("ring"))` 可编译可用。
 
 ## 5. 本版修复（2026-12-09）
+
+### fabric.4 — 维度切换后 UI/槽位消失（owner 失配死循环）
+
+- **根因（已取证）**：Fabric API 附件模块自带 `ClientPacketListenerMixin#copyAttachmentsOnClientRespawn`
+  （fabric-data-attachment-api-v1 2.2.36，javap 验证），客户端收到 `ClientboundRespawnPacket` 时调用
+  `AttachmentTargetImpl.transfer(oldPlayer, newPlayer, onlyPersistent = !shouldKeep(1))`。
+  **维度切换时 `shouldKeep(1)==true` → 非持久附件也整体转移到新 `LocalPlayer`**；死亡重生时
+  `shouldKeep(1)==false` 只转移持久附件，所以只有维度切换出问题、死亡重生正常。
+  转移走的 `CurioInventory.owner` 仍指向旧玩家实例，`CuriosCapability.getInventory` 的
+  `inventory.getOwner() != livingEntity → return null` 使新玩家永久拿不到 handler：
+  客户端每次 `SPacketSyncCurios` 都失败并请求重同步（日志循环 `Curio sync could not be applied (id N)`），
+  `CuriosMenu` 以空数据构建 → 屏幕无饰品格面板（并且渲染层同样失效）。
+- **修复**：`CurioInventory.owner` 改为可变，新增 `setOwner`；`getInventory` 在 owner 失配时
+  **改绑到当前实体**（log `Rebinding transferred curio inventory to new owner instance`）而不是返回 null。
+  改绑后槽位处理器内部 `curioInventory.getOwner()` 的槽位校验上下文也随之为新玩家。
+- 服务器侧不受影响：维度切换不重建 `ServerPlayer`（实体+附件保留），死亡重生的数据复制仍由
+  `COPY_FROM` 完整序列化/反序列化完成。
 
 ### fabric.3 — 点击槽位/开菜单即把饰品丢到地上
 

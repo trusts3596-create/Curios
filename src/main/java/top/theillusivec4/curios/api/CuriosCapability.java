@@ -24,6 +24,7 @@ import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.LivingEntity;
+import top.theillusivec4.curios.CuriosConstants;
 import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
 import top.theillusivec4.curios.api.type.inventory.ICurioStacksHandler;
 import top.theillusivec4.curios.common.capability.CurioInventory;
@@ -53,7 +54,12 @@ public class CuriosCapability {
     CurioInventory inventory = livingEntity.getAttachedOrCreate(INVENTORY,
                                                                 () -> new CurioInventory(livingEntity));
 
-    if (inventory.getOwner() != livingEntity || !hasDefaultSlots) {
+    if (inventory.getOwner() != livingEntity) {
+      CuriosConstants.LOG.info("Rebinding transferred curio inventory to new owner instance");
+      inventory.setOwner(livingEntity);
+    }
+
+    if (!hasDefaultSlots) {
       return null;
     }
 

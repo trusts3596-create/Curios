@@ -1,5 +1,15 @@
 # Changelog
 
+## 17.0.2+26.3-fabric.4
+
+- Fix curios UI and slots disappearing after changing dimension. Fabric API's attachment
+  module transfers all attachments from the old client `LocalPlayer` to the recreated one
+  on respawn (dimension changes keep non-persistent attachments), so the transferred
+  `CurioInventory` still referenced the discarded player instance.
+  `CuriosCapability.getInventory` then returned `null` (owner mismatch) forever, the
+  client rejected every `SyncCurios` packet and the menu was built without slot data.
+  The inventory is now rebound to the new entity instance instead of returning `null`.
+
 ## 17.0.2+26.3-fabric.3
 
 - Fix curios being thrown into the world when clicking a slot / opening the menu:

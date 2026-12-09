@@ -48,7 +48,7 @@ import top.theillusivec4.curios.common.inventory.CurioStacksHandler;
 
 public class CurioInventory {
 
-  private final LivingEntity owner;
+  private LivingEntity owner;
   private boolean needsConfigReload = false;
 
   Map<String, ICurioStacksHandler> curios = new LinkedHashMap<>();
@@ -66,6 +66,15 @@ public class CurioInventory {
 
   public LivingEntity getOwner() {
     return this.owner;
+  }
+
+  /**
+   * Rebinds this inventory to a new entity instance. Fabric transfers attachments from the old
+   * LocalPlayer to the recreated one on client respawn (including non-persistent attachments),
+   * so the transferred inventory still points at the discarded player.
+   */
+  public void setOwner(LivingEntity owner) {
+    this.owner = owner;
   }
 
   public void resetInventory() {
