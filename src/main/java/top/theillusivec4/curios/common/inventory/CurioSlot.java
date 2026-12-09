@@ -57,6 +57,7 @@ public class CurioSlot extends Slot implements ICurioSlot {
   public CurioSlot(
       Player player,
       IDynamicStackHandler handler,
+      Container container,
       int index,
       String identifier,
       int xPosition,
@@ -65,7 +66,7 @@ public class CurioSlot extends Slot implements ICurioSlot {
       List<Boolean> actives,
       boolean canToggleRender,
       boolean isCosmetic) {
-    super(new CurioSlotContainer(handler, index), 0, xPosition, yPosition);
+    super(container, index, xPosition, yPosition);
     this.identifier = identifier;
     this.renderStatuses = renders;
     this.activeStatuses = actives;
@@ -191,34 +192,37 @@ public class CurioSlot extends Slot implements ICurioSlot {
     return this.identifier;
   }
 
-  private static class CurioSlotContainer implements Container {
+  public static class CurioSlotContainer implements Container {
 
     private final IDynamicStackHandler handler;
-    private final int index;
 
-    CurioSlotContainer(IDynamicStackHandler handler, int index) {
+    public CurioSlotContainer(IDynamicStackHandler handler) {
       this.handler = handler;
-      this.index = index;
     }
 
     @Override
     public int getContainerSize() {
-      return 1;
+      return this.handler.getSlots();
     }
 
     @Override
     public boolean isEmpty() {
-      return this.handler.getStackInSlot(this.index).isEmpty();
+      for (int i = 0; i < this.handler.getSlots(); i++) {
+        if (!this.handler.getStackInSlot(i).isEmpty()) {
+          return false;
+        }
+      }
+      return true;
     }
 
     @Override
     public ItemStack getItem(int slot) {
-      return this.handler.getStackInSlot(this.index);
+      return this.handler.getStackInSlot(slot);
     }
 
     @Override
     public ItemStack removeItem(int slot, int amount) {
-      ItemStack existing = this.handler.getStackInSlot(this.index);
+      ItemStack existing = this.handler.getStackInSlot(slot);
 
       if (existing.isEmpty()) {
         return ItemStack.EMPTY;
@@ -227,20 +231,20 @@ public class CurioSlot extends Slot implements ICurioSlot {
       ItemStack result = existing.copyWithCount(count);
       ItemStack remaining = existing.copy();
       remaining.shrink(count);
-      this.handler.setStackInSlot(this.index, remaining);
+      this.handler.setStackInSlot(slot, remaining);
       return result;
     }
 
     @Override
     public ItemStack removeItemNoUpdate(int slot) {
-      ItemStack existing = this.handler.getStackInSlot(this.index);
-      this.handler.setStackInSlot(this.index, ItemStack.EMPTY);
+      ItemStack existing = this.handler.getStackInSlot(slot);
+      this.handler.setStackInSlot(slot, ItemStack.EMPTY);
       return existing;
     }
 
     @Override
     public void setItem(int slot, ItemStack stack) {
-      this.handler.setStackInSlot(this.index, stack);
+      this.handler.setStackInSlot(slot, stack);
     }
 
     @Override
@@ -258,13 +262,15 @@ public class CurioSlot extends Slot implements ICurioSlot {
     }
 
     @Override
-    public void clearContent() {
-      this.handler.setStackInSlot(this.index, ItemStack.EMPTY);
+    public boolean canPlaceItem(int slot, ItemStack stack) {
+      return this.handler.isValid(slot, stack);
     }
 
     @Override
-    public boolean canPlaceItem(int slot, ItemStack stack) {
-      return this.handler.isValid(this.index, stack);
+    public void clearContent() {
+      for (int i = 0; i < this.handler.getSlots(); i++) {
+        this.handler.setStackInSlot(i, ItemStack.EMPTY);
+      }
     }
   }
 }

@@ -12,7 +12,7 @@ jar 已装入实例 mods。**进游戏交互尚未人工验证**（GUI 无法在
 
 - 产物：`build/libs/curios-fabric-17.0.2+26.3-fabric.2.jar`
 - 分发副本：`dist/curios-fabric-17.0.2+26.3-fabric.2.jar`
-- SHA-256：`c7683b08ad626d81b58fde5955006c5fa971b8ad9f80a871a453c5a87b06ae51`
+- SHA-256：`7753d073d893216e34db358ff08990f856115d94a43f0a3499e12954170d653c`
   （重新构建后需重新计算；以 `sha256sum dist/*.jar` 为准）
 - 已安装：`D:\mc\.minecraft\versions\26.3-Fabric 0.20.1\mods\curios-fabric-17.0.2+26.3-fabric.2.jar`
 - 已验证：`clean build` 成功；`runServer` 冒烟成功（Mixin 目标预加载无报错、11 槽位/2 实体）；
@@ -102,6 +102,7 @@ C:\Users\muzi\Desktop\beta\.scratch\gradle-9.8.2\bin\gradle.bat -Dorg.gradle.jav
 - **重生/跨维度复制**：`COPY_FROM` 改为复制完整 `CurioInventory`（含 Size/PermanentModifiers/Stacks），
   不再只复制物品列表，避免扩容槽位在重生后被截断。
 - **关菜单归还**：`CuriosMenu.removed` 不再调用 `clearContainer`/`placeItemBackInInventory`，改为 `player.drop(..., SERVER_ONLY)`。
+- **槽位容器共享**：同一槽位类型的所有 `CurioSlot` 共用一个 `CurioSlotContainer`，修复跨槽拖拽/批量放置失效。
 - 客户端新增日志：`Received curio slot data ...`、`Synced own curios ...`、失败时 `requested a resync`。
 
 **旧存档注意**：修复前保存的 `Items` 列表已被压缩，首次加载只能按 0 开始对齐，物品可能出现在靠前的槽位，需要手动调整；

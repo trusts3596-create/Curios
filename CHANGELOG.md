@@ -12,6 +12,7 @@
   change instead of only stacks.
 - Drop the crafting-grid contents on menu close instead of vanilla
   `clearContainer` / `placeItemBackInInventory` (StackPlus safety).
+- Share one container per curio stack handler so dragging/quick-craft works across slots.
 
 ## 17.0.2+26.3-fabric.1
 

@@ -165,13 +165,18 @@ public class CuriosMenu extends AbstractCraftingMenu implements ICuriosMenu {
         ICurioStacksHandler stacksHandler = curioMap.get(identifier);
         boolean isCosmetic = false;
         IDynamicStackHandler stackHandler = stacksHandler.getStacks();
+        IDynamicStackHandler cosmeticHandler = stacksHandler.getCosmeticStacks();
+        Container stackContainer = new CurioSlot.CurioSlotContainer(stackHandler);
+        Container cosmeticContainer = new CurioSlot.CurioSlotContainer(cosmeticHandler);
+        Container slotContainer = stackContainer;
 
         if (stacksHandler.hasCosmetic()) {
           this.hasCosmetics = true;
 
           if (this.isViewingCosmetics) {
             isCosmetic = true;
-            stackHandler = stacksHandler.getCosmeticStacks();
+            stackHandler = cosmeticHandler;
+            slotContainer = cosmeticContainer;
           }
         }
 
@@ -181,7 +186,7 @@ public class CuriosMenu extends AbstractCraftingMenu implements ICuriosMenu {
 
             if (index >= startingIndex && index < endingIndex) {
               this.addSlot(
-                  new CurioSlot(this.player, stackHandler, i, identifier,
+                  new CurioSlot(this.player, stackHandler, slotContainer, i, identifier,
                                 (currentColumn - 1) * 18 + 7 - panelWidth,
                                 yOffset + (currentRow - 1) * 18, stacksHandler.getRenders(),
                                 stacksHandler.getActiveStates(),
@@ -201,7 +206,7 @@ public class CuriosMenu extends AbstractCraftingMenu implements ICuriosMenu {
               }
             } else {
               this.proxySlots.add(new ProxySlot(currentPage,
-                                                new CurioSlot(this.player, stackHandler, i,
+                                                new CurioSlot(this.player, stackHandler, slotContainer, i,
                                                               identifier,
                                                               (currentColumn - 1) * 18 + 7
                                                                   - panelWidth,
